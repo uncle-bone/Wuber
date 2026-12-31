@@ -121,7 +121,7 @@ local function countClick(phase, data)
 end
 
 ---------------------------------------------------------------------------
--- The Clickers tab (2.5.0 to 2.9, back in 4.2.1): all Warlocks asking for clickers
+-- The Clickers tab (2.5.0 to 2.9, back in 4.2.2): all Warlocks asking for clickers
 ---------------------------------------------------------------------------
 
 local ItemAt, CutAfter, Button, Carry = UI.ItemAt, UI.CutAfter, WizardMod.Button, WizardMod.Carry

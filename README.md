@@ -15,7 +15,7 @@ v4.2.0 files without its commit history.
 ## Status
 
 - Licence: GPL-3.0-only. See [LICENSE](LICENSE).
-- Release: 4.2.1 (re-release of the 4.2.0 code under the same name and folder).
+- Release: 4.2.2 (restores the Clickers tab to the 4.2.1 community edition).
 - Maintainer and contact: Uncle Bone, https://github.com/uncle-bone/Wuber.
 - The original CurseForge listing, website, Discord, YouTube channel, logo and
   other project assets were not transferred. This project does not claim them.
