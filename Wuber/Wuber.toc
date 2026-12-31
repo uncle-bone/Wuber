@@ -4,7 +4,7 @@
 ## Author: Uncle Bone
 ## X-Website: https://github.com/uncle-bone/Wuber
 ## X-License: GPL-3.0-only
-## Version: 4.2.1
+## Version: 4.2.2
 ## IconTexture: Interface\AddOns\Wuber\Media\icon
 ## SavedVariables: WuberDB
 ## OptionalDeps: OpenMap

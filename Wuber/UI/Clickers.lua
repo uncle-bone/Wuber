@@ -1,19 +1,22 @@
 -- Module: UI.Clickers
 -- Purpose: what the people who click the portal get beside the crew page: their suggested share so far, in a band under the game's
---   trade window; and the count of their clicks.
---   (Until 2.9 there was a board of strangers looking for clickers here too. Version 3 has none.)
--- API: UI.ClickerNotes (ShareLine, ShareBand)
--- Internals: shareLine, showShare, wireShare, countClick
--- Uses: UI.Kit
--- Later: (none)
--- Events: On TRADE_SHOW, Listen DRIVE_CUT, On TRADE_CLOSED (the share), Listen DRIVE_RITUAL (the count);
+--   trade window; and the count of their clicks. Also the Clickers tab (restored): every Warlock asking for clickers, the nearest
+--   first, each with "Offer to click".
+-- API: UI.ClickerNotes (ShareLine, ShareBand), Mod.Data, Mod.Acts (offer), Mod.view
+-- Internals: shareLine, showShare, wireShare, countClick; BOARD, needText, splitText, boardData, redraw, paint, buildTab
+-- Uses: UI.Kit, UI.Driver.Wizard, UI.Driver.ICanClick
+-- Later: Net.Clickers (W.Clickers at run time), UI.Window (UI.Page, UI.Act, UI.Refresh at run time)
+-- Events: On TRADE_SHOW, Listen DRIVE_CUT, On TRADE_CLOSED (the share), Listen DRIVE_RITUAL (the count), Listen CLICKERS (the board);
 --   fires (none)
 -- Standalone: no
--- Test: tests/clickers/i_stay_and_click_test.lua, tests/taxi260/b_share_test.lua, tests/clickers/i_click_count_test.lua
+-- Test: tests/clickers/i_stay_and_click_test.lua, tests/taxi260/b_share_test.lua, tests/clickers/i_click_count_test.lua,
+--   tests/clickers/restored_board_test.lua
 -- From: new in Wuber 2.5.0
 --
 local _, W = ...
-local Mod = W.Module("UI.Clickers", { "UI.Kit" })
+local Mod = W.Module("UI.Clickers", { "UI.Kit", "UI.Driver.Wizard", "UI.Driver.ICanClick" })
+local WizardMod = W.Mod("UI.Driver.Wizard")
+local ICanClickMod = W.Mod("UI.Driver.ICanClick")
 local T = W.Theme
 local UI = W.UI
 local L = W.L
@@ -117,7 +120,144 @@ local function countClick(phase, data)
 	W.AddClick()
 end
 
+---------------------------------------------------------------------------
+-- The Clickers tab (2.5.0 to 2.9, back in 4.2.1): all Warlocks asking for clickers
+---------------------------------------------------------------------------
+
+local ItemAt, CutAfter, Button, Carry = UI.ItemAt, UI.CutAfter, WizardMod.Button, WizardMod.Carry
+local People, Words, Say, ROOM = WizardMod.People, WizardMod.Words, WizardMod.Say, WizardMod.ROOM
+
+local BOARD = W.LWords(function() return {
+	title = L["Clickers wanted"],
+	intro = L["Warlocks who need people to click their summoning portal. Offer to click and they can invite you to their crew."],
+	empty = L["No Warlock is asking for clickers right now."],
+	note = L["These Warlocks can't summon yet. To book a ride, use the Ride tab."],
+	offer = L["Offer to click"],
+	offered = L["Offered"],
+	tip = L["Click portals for a Warlock. Agree on your share first."],
+} end)
+
+local function needText(n)
+	return W.Plural(n, "needs %d clicker", "needs %d clickers")
+end
+
+-- The Warlock's suggested split (Net.Clickers), or nil (none heard: a 2.5.x Warlock).
+local function splitText(sp)
+	if type(sp) ~= "table" then return nil end
+	if sp.rule == "equal" then return L["suggested split: equal shares"] end
+	local caster = tonumber(sp.caster)
+	if not caster then return nil end
+	return W.Lf("suggested split: clickers share %d%%", math.max(0, math.min(100, 100 - math.floor(caster))))
+end
+
+local DOT = " · "
+
+local function boardData(out)
+	out = out or {}
+	local list = out.rows or {}
+	local cl = W.Clickers
+	local found = type(cl) == "table" and cl.Built() and ICanClickMod.BoardRows and ICanClickMod.BoardRows() or {}
+	local n = 0
+	for _, r in ipairs(found) do
+		if r.key and r.name then
+			n = n + 1
+			local it = ItemAt(list, n, r.key)
+			it.key, it.name = r.key, r.name
+			it.title, it.icon = W.ShowName(r.name, "clicker", "as"), "summon"
+			local sub = r.place or ""
+			if r.need then sub = sub .. DOT .. needText(r.need) end
+			if r.age then sub = sub .. DOT .. W.Ago(r.age) end
+			local split = splitText(r.split)
+			if split then sub = sub .. DOT .. split end
+			it.sub, it.tip = sub, BOARD.tip
+			it.offer = Button(it.offer, r.offered and BOARD.offered or BOARD.offer, "offer", Carry(it.offer, r.key, r.name),
+				BOARD.tip, r.offered or nil)
+		end
+	end
+	CutAfter(list, n)
+	out.rows = list
+	out.title, out.intro, out.empty, out.note = BOARD.title, BOARD.intro, BOARD.empty, BOARD.note
+	return out
+end
+
+function Mod.Data(_, out) return boardData(out) end
+
+Mod.Acts = {}
+local Acts = Mod.Acts
+local paint
+
+local function redraw(ok, why)
+	if type(UI.Refresh) == "function" then UI.Refresh(true)
+	elseif Mod.view then W.Safe("clickers board", paint, Mod.view) end
+	if ok then return true end
+	return false, why
+end
+
+local AGAIN = 61
+-- One whisper to the Warlock on the row; a minute later they can be told again.
+function Acts.offer(a)
+	local cl = W.Clickers
+	if type(cl) ~= "table" or not cl.Built() then return redraw(false, "off") end
+	local ok, why = cl.Offer(a and a.key)
+	if ok then
+		W.After(AGAIN, function()
+			if Mod.view and Mod.view.frame:IsVisible() then W.Safe("clickers board", paint, Mod.view) end
+		end)
+	end
+	return redraw(ok, why)
+end
+
+paint = function(v)
+	local d = boardData(v.data)
+	v.data = d
+	local n = #d.rows
+	v.still:Drawn(d.rows)
+	v.intro:SetText(d.intro)
+	v.note:SetText(d.note)
+	v.intro:SetShown(n > 0)
+	v.rows:SetShown(n > 0)
+	v.rows:Set(d.rows)
+	Say(v.empty, n == 0 and d.empty or nil)
+	v.note:SetShown(n > 0)
+	v.column:Layout()
+end
+
+local function buildTab(body)
+	local page = UI.Page(body, { title = BOARD.title, root = true })
+	Mod.view = page
+	local still = UI.Still(Mod)
+	page.still = still
+	local c = page.column
+	c.cue = true -- (the list may go on under the edge)
+	page.intro = c:Add(Words(c, "sub", "quiet", "LEFT"), { gap = ROOM.section })
+	page.intro:SetText(BOARD.intro)
+	page.rows = c:Add(People(c.body, still, { "button" }), { gap = "gap.usual" })
+	page.empty = c:Add(Words(c, "sub", "quiet", "LEFT"), { gap = ROOM.section })
+	page.note = c:Add(Words(c, "caption", "quiet", "LEFT"), { gap = ROOM.section })
+	page.note:SetText(BOARD.note)
+	page.enter = function()
+		still:Moved()
+		c.scroll:ScrollTo(0, true)
+	end
+	page.update = function() paint(page) end
+	page.home = function()
+		if c.scroll and c.scroll.ScrollTo then c.scroll:ScrollTo(0, true) end
+	end
+	page:Open()
+	return page
+end
+
+W.Listen("CLICKERS", function()
+	if Mod.view and Mod.view.frame:IsVisible() then redraw(true) end
+end)
+
 W.OnLogin(function()
 	wireShare()
 	W.Listen("DRIVE_RITUAL", function(_, phase, data) W.Safe("portal click", countClick, phase, data) end)
+	if type(W.Clickers) == "table" and W.Clickers.Built() and type(UI.AddTab) == "function" then
+		UI.AddTab("Clickers", buildTab)
+	end
+	W.Every(10, function()
+		if Mod.view and Mod.view.frame:IsVisible() then W.Safe("clickers board", paint, Mod.view) end
+	end)
 end)

@@ -1,11 +1,11 @@
--- The window's bottom row in version 3 (24 Dec): Ride, Trips, Drive, Eats. Where Clickers was, Wuber Eats is: one press, no message for a
--- summon to wait for, and nothing of it built before it is wanted. Loaded by tests/run.lua with its helper table T.
+-- The window's bottom row in version 3 (24 Dec): Ride, Trips, Drive, Clickers (restored 31 Dec), Eats. Wuber Eats is one press, no
+-- message for a summon to wait for, and nothing of it built before it is wanted. Loaded by tests/run.lua with its helper table T.
 local T = ...
 local test, eq, ok, H = T.test, T.eq, T.ok, T.H
 local E = dofile(T.dir .. "/eats/lib.lua")(T)
 local MAGE, BUYER = T.ANA, T.BEA
 local METRICS = dofile("tools/preview/textlayout.lua") -- (the shipped fonts' own widths)
-local NAMES = { "Ride", "Trips", "Drive", "Eats" }
+local NAMES = { "Ride", "Trips", "Drive", "Clickers", "Eats" }
 
 local function done(w)
 	eq(#w.errors, 0, "no Lua errors: " .. tostring(w.errors[1]))
@@ -26,7 +26,7 @@ local function word(tab)
 end
 
 for _, loc in ipairs({ "enUS", "deDE", "frFR", "esES", "esMX", "ptBR", "ruRU", "koKR", "zhCN", "zhTW" }) do
-	test("v3 eats tab: the four tabs stand in one row, each word whole, dark and light (" .. loc .. ")", function()
+	test("v3 eats tab: the five tabs stand in one row, each word whole, dark and light (" .. loc .. ")", function()
 		H.textMetrics = METRICS
 		local w = T.newWorld()
 		local c = T.rider(w, T.TESTCHAR, { locale = loc, languageOn = loc ~= "enUS" or nil, screenW = 1920, screenH = 1080, saved = { Wuber = { coach = true } } })
@@ -64,7 +64,7 @@ for _, loc in ipairs({ "enUS", "deDE", "frFR", "esES", "esMX", "ptBR", "ruRU", "
 	end)
 end
 
-test("v3 eats tab: a saved file of 2.9 with the Clickers tab open or its board switched off opens Ride, without an error", function()
+test("v3 eats tab: a saved file of 2.9 opens Ride and the old clickers macro opens the restored Clickers tab, without an error", function()
 	for _, saved in ipairs({ { tab = "Clickers", lastTab = "Clickers", clickersBoard = true }, { clickersBoard = false }, { clickersBoard = true, clickersToast = false, clicker = { n = 3, via = {} } },
 		{ eatsCard = false } }) do
 		saved.coach = true
@@ -77,8 +77,8 @@ test("v3 eats tab: a saved file of 2.9 with the Clickers tab open or its board s
 		eq(names(c), table.concat(NAMES, " "))
 		c.W.UI.Show("clickers") -- (an old macro)
 		w:advance(1)
-		eq(c.W.UI.state.tab, "Ride", "the old name leads nowhere")
-		eq(c.W.UI.GetTab("Clickers"), nil)
+		eq(c.W.UI.state.tab, "Clickers", "the old name opens the restored tab")
+		ok(c.W.UI.GetTab("Clickers"), "the Clickers tab exists")
 		c:clickOn(E.tab(c))
 		w:advance(1)
 		local page = c.W.Mod("UI.Eats.Card").page
@@ -197,7 +197,7 @@ test("v3 eats tab: a Mage who never delivered reads over the button what it does
 	m.W.Eats.CanMake = function() return 7 end
 	m.W.UI.Toggle(true)
 	w:advance(3)
-	m:clickOn(bar(m)[4].button)
+	m:clickOn(E.tab(m))
 	w:advance(1)
 	local at, button = m:findText(LINE, false, true)[1], m:findText("Start delivering", false, true)[1]
 	ok(at and button, "the line and the button are there")

@@ -1,5 +1,5 @@
--- Design round 2, group C: the tabs in a bar at the bottom with icons, three tabs and a cog at the top right, no top
--- bar. Loaded by tests/run.lua with its helper table T.
+-- Design round 2, group C: the tabs in a bar at the bottom with icons, four tabs with Eats off (Clickers restored), and a cog at the top
+-- right, no top bar. Loaded by tests/run.lua with its helper table T.
 local T = ...
 local test, eq, ok, H = T.test, T.eq, T.ok, T.H
 
@@ -10,7 +10,7 @@ local function openWindow(wide, old)
 	if old then r.W.Theme.PICTURES = nil end -- (the 2.9 handset: a /reload straight after the update)
 	T.settle(w)
 	r.W.db.coach = true
-	r.W.Eats.SetOn(false) -- (3.0.0: the Eats tab goes with it: this is the three-tab bar; tests/v3_eats_tab/tabs_test.lua has all four)
+	r.W.Eats.SetOn(false) -- (3.0.0: the Eats tab goes with it: this is the four-tab bar; tests/v3_eats_tab/tabs_test.lua has all five)
 	r.W.UI.Toggle(true)
 	w:advance(3)
 	return w, r, r.W.UI.state, r.W.UI
@@ -34,7 +34,7 @@ local function tabOf(ui, name)
 	for _, tab in ipairs(ui.tabs) do if tab.name == name then return tab.button end end
 end
 
-test("d2 c: the tabs are in a 56-high bar at the bottom of the screen, a glyph over the word, a third of the width each", function()
+test("d2 c: the tabs are in a 56-high bar at the bottom of the screen, a glyph over the word, a fourth of the width each", function()
 	local w, r, ui, UI = openWindow()
 	local win = rect(ui.win)
 	eq(UI.TABBAR_H, 56, "UI.TABBAR_H")
@@ -46,15 +46,15 @@ test("d2 c: the tabs are in a 56-high bar at the bottom of the screen, a glyph o
 	ok(near(bar.w, win.w), "as wide as the screen")
 	local shownTabs = {}
 	for _, tab in ipairs(ui.tabs) do if tab.button:IsShown() then shownTabs[#shownTabs + 1] = tab end end
-	eq(#shownTabs, 3, "three tabs")
+	eq(#shownTabs, 4, "four tabs")
 	local names = {}
 	for i, tab in ipairs(shownTabs) do
 		names[i] = tab.name
 		local b = tab.button
 		local br = rect(b)
 		ok(H.visible(b), tab.name .. " shows")
-		ok(near(br.w, 120), tab.name .. " is a third of 360 wide: " .. br.w)
-		ok(near(br.l, win.l + (i - 1) * 120), tab.name .. " is in place " .. i)
+		ok(near(br.w, 90), tab.name .. " is a fourth of 360 wide: " .. br.w)
+		ok(near(br.l, win.l + (i - 1) * 90), tab.name .. " is in place " .. i)
 		ok(br.b >= bar.b - 0.5 and br.b + br.h <= bar.b + bar.h + 0.5, tab.name .. " is inside the bar")
 		ok(b.glyph and H.visible(b.glyph), tab.name .. " has a glyph")
 		local gr, lr = rect(b.glyph), rect(b.label)
@@ -63,7 +63,7 @@ test("d2 c: the tabs are in a 56-high bar at the bottom of the screen, a glyph o
 		eq(b.label:GetText(), tab.name, "the word is the tab's name")
 		ok(b.wuberTip ~= nil, tab.name .. " has a tooltip")
 	end
-	eq(table.concat(names, " "), "Ride Trips Drive", "Ride, Trips, Drive")
+	eq(table.concat(names, " "), "Ride Trips Drive Clickers", "Ride, Trips, Drive, Clickers")
 	-- the body is above the bar, from the top of the screen, as high as before
 	local body = rect(UI.GetTab("Ride"))
 	ok(near(body.b + body.h, win.b + win.h), "the body starts at the top of the screen")
@@ -181,7 +181,7 @@ test("d2 c: the header buttons (Wide, the cog, the x) are 32 high, 8 apart, 16 f
 	check("narrow")
 	eq(ui.phone.fold.word:GetText(), "Wide", "and says Wide")
 	ok(UI.HeadRoom("most") >= UI.HeadRoom(), "the most is never less")
-	-- the wide window: the bar spans it, and the three tabs stand in its middle, a phone wide (3.0.0; they stood in the left pane)
+	-- the wide window: the bar spans it, and the four tabs stand in its middle, a phone wide (3.0.0; they stood in the left pane)
 	ui.phone.fold:Click() w:advance(1)
 	local win, bar = rect(ui.win), rect(ui.tabbar)
 	ok(near(bar.w, 720), "wide: the tab bar spans the window")

@@ -1,5 +1,5 @@
--- The tabs' glyphs: Ride, Trips and Drive are plain white glyphs drawn by tools/make_media.py; Eats (3.0.0, where Clickers was) has the
--- painted "Wuber Eats" sign in its own colours, and no word under it. "click", the glyph of a portal click, is drawn with the others. The byte-for-byte rebuild of Media/click.tga is tools/test_make_media_click.py.
+-- The tabs' glyphs: Ride, Trips, Drive and Clickers (restored 31 Dec) are plain white glyphs drawn by tools/make_media.py; Eats (3.0.0)
+-- has the painted "Wuber Eats" sign in its own colours, and no word under it. "click", the glyph of a portal click, is drawn with the others. The byte-for-byte rebuild of Media/click.tga is tools/test_make_media_click.py.
 -- Loaded by tests/run.lua with its helper table T.
 local T = ...
 local test, eq, ok = T.test, T.eq, T.ok
@@ -39,6 +39,7 @@ test("ui.window: the Eats tab shows the painted sign and no word, the others the
 	eq(glyphs.Ride, "ride", "the Ride tab glyph")
 	eq(glyphs.Trips, "clock", "the Trips tab glyph")
 	eq(glyphs.Drive, "wheel", "the Drive tab glyph")
+	eq(glyphs.Clickers, "click", "the Clickers tab glyph")
 	T.clean(w)
 end)
 
