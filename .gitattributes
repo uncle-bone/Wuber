@@ -1,0 +1,24 @@
+# Checkouts get LF line endings on every PC. Some tests read files such as Wuber.toc and README.md and
+# look for text that ends in a newline, so a Windows checkout with core.autocrlf=true (CRLF) failed 5 tests.
+* text=auto eol=lf
+# cmd.exe wants CRLF line ends in a .cmd file (the Streamer Kit's START HERE)
+*.cmd text eol=crlf
+*.tga binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.blp binary
+*.zip binary
+
+# Merge drivers for generated files (tools/merge-drivers/README.md). git uses them only after the one-time
+# python tools/merge-drivers/setup.py in the clone; tools/premerge.py <PR> does that and merges the base in with them.
+tests/fixtures/test-times.txt merge=wuber-test-times
+tests/locale/fit_known.lua merge=wuber-fit-known
+tests/locale/fit_coverage.txt merge=wuber-fit-coverage
+# released versions for the /reload proof (tools/reload-pack.py): written by a tool, never read in a diff
+tests/fixtures/reload/*.pack text eol=lf -diff linguist-generated
+tests/tools/merge_drivers_data/*.tar.xz binary

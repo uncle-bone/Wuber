@@ -1,0 +1,195 @@
+-- Guard and mutation tests for arcane FX screen wiring in Console, Draw, Rows, Confirm and Ride.
+-- Loaded by tests/run.lua with its helper table T.
+local T = ...
+local test, eq, ok = T.test, T.eq, T.ok
+local ANITA, ANA, BEA, BOB, TESTCHAR = T.ANITA, T.ANA, T.BEA, T.BOB, T.TESTCHAR
+
+local function key(name)
+	return (name:lower():gsub("[%s%-]+", " "))
+end
+
+local function findRankCard(c)
+	for _, fr in ipairs(c.frames or {}) do
+		local tip = type(fr) == "table" and rawget(fr, "wuberTip")
+		if tip and tip.title == "Your title" and rawget(fr, "bar") and rawget(fr, "text") then
+			return fr
+		end
+	end
+	return nil
+end
+
+-- guards Wuber/UI/Driver/Console.lua:34, Wuber/UI/Driver/Console.lua:51
+test("guards2 b20 fx 1: Console rank card reserves RANK_EMBLEM_ROOM, shows founder crest, updates rung and hides on nil rung", function()
+	-- 1. Founder driver gets title_founder on unfolded console rank card
+	local wf = T.newWorld({ realm = T.H.FOUNDER_REALM })
+	local f = T.driver(wf, ANITA, { spot = "Undercity" })
+	wf:advance(10)
+	f.W.db.coach = true
+	f.wide = true
+	f.W.UI.WindowWide(true)
+	T.openDrive(f)
+	f.W.UI.ShowDrive("console")
+	f.W.Driver.RefreshNow()
+	wf:advance(1)
+	local rankF = findRankCard(f)
+	ok(rankF and rankF.emblem and rankF.emblem:IsShown(), "founder rank card emblem shown")
+	eq(rankF.emblem.name, "title_founder", "founder rank card uses title_founder")
+	ok(rankF.text:GetLeft() >= rankF.emblem:GetRight(), "the title's words stand clear of the emblem")
+	ok(rankF.sub:GetLeft() >= rankF.emblem:GetRight(), "and the count's")
+	ok(rankF.bar:GetTop() <= rankF.emblem:GetBottom(), "the bar lies under the emblem, not on it")
+	T.clean(wf)
+
+	-- 2. Non-founder switches rung and hides when RankInfo has nil rung
+	local w = T.newWorld()
+	local a = T.driver(w, ANA, { spot = "Undercity" })
+	w:advance(10)
+	a.W.db.coach = true
+	a.wide = true
+	a.W.UI.WindowWide(true)
+	local curRung = 1
+	a.W.Drive.RankInfo = function()
+		return { rung = curRung, n = 10, title = "Cabbie", nextAt = 25, toNext = 15 }
+	end
+	T.openDrive(a)
+	a.W.UI.ShowDrive("console")
+	a.W.Driver.RefreshNow()
+	w:advance(1)
+	local rank = findRankCard(a)
+	ok(rank and rank.emblem ~= nil, "non-founder rank card emblem created")
+	eq(rank.emblem.name, "title_learner", "rung 1 shows title_learner")
+
+	curRung = 4
+	a.W.Driver.RefreshNow()
+	eq(rank.emblem.name, "title_chauffeur", "rung 4 updates emblem to title_chauffeur")
+
+	curRung = nil
+	a.W.Driver.RefreshNow()
+	ok(not rank.emblem:IsShown() and rank.ring == nil, "nil rung hides rank card emblem (no ring since 2.6.0)")
+	T.clean(w)
+end)
+
+-- guards Wuber/UI/Driver/Draw.lua:148, Wuber/UI/Driver/Draw.lua:169, Wuber/UI/Driver/Draw.lua:633, Wuber/UI/Driver/Draw.lua:645
+test("guards2 b20 fx 2: Console status wisps follow open/ropen and queue hourglass follows queued/invited/joined", function()
+	local w = T.newWorld()
+	local a = T.driver(w, ANITA, { spot = "Undercity", shards = 10 })
+	T.settle(w)
+	local W, DR, D = a.W, a.W.Drive, a.W.Driver
+	W.db.fx, W.db.reduceMotion = "full", false
+	T.openDrive(a)
+	D.ShowScreen("console")
+	D.RefreshNow()
+	local v = D.ui.console
+
+	-- Closed: no wisps
+	ok(not (v.status.wisps and v.status.wisps:IsShown()), "closed: status wisps hidden")
+
+	-- Open: wisps shown
+	ok(DR.SetOpen(true), "open")
+	D.RefreshNow()
+	ok(v.status.wisps and v.status.wisps:IsShown(), "open: status wisps shown")
+
+	-- Paused: wisps hidden
+	DR.SetPaused(true)
+	D.RefreshNow()
+	ok(not v.status.wisps:IsShown(), "paused: status wisps hidden")
+	DR.SetPaused(false)
+
+	-- Queue hourglass: hidden for lead/summoning/waiting/arrived, shown for queued/invited/joined
+	for _, st in ipairs({ "lead", "summoning", "waiting", "arrived" }) do
+		DR.customers = { [key(BOB)] = { name = BOB, key = key(BOB), state = st, at = 1 } }
+		D.RefreshNow()
+		ok(not (v.qglass and v.qglass:IsShown()), st .. ": queue hourglass hidden")
+	end
+	for _, st in ipairs({ "queued", "invited", "joined" }) do
+		DR.customers = { [key(BOB)] = { name = BOB, key = key(BOB), state = st, at = 1 } }
+		D.RefreshNow()
+		ok(v.qglass and v.qglass:IsShown(), st .. ": queue hourglass shown")
+	end
+	T.clean(w)
+end)
+
+-- guards Wuber/UI/Driver/Rows.lua:747, Wuber/UI/Driver/Rows.lua:806, Wuber/UI/Driver/Rows.lua:814,
+-- Wuber/UI/Driver/Rows.lua:835, Wuber/UI/Driver/Rows.lua:847, Wuber/UI/Driver/Rows.lua:867
+test("guards2 b20 fx 3: RowArcane clears on raid rows, shows the portal on Light, skips walked/combat/stale landings and hides key after 2.6s", function()
+	local w = T.newWorld()
+	local a = T.driver(w, ANITA, { spot = "Undercity" })
+	w:advance(5)
+	local W, D, FX = a.W, a.W.Driver, a.W.FX
+	local parent = a.env.CreateFrame("Frame", nil, a.env.UIParent)
+	parent:SetSize(400, 200)
+	parent:SetPoint("CENTER")
+	parent:Show()
+	local r = D.Row(parent, 340)
+	r:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+
+	-- Light mode: a rider with the summon window has the portal
+	W.db.fx, W.db.reduceMotion = "light", false
+	FX.Refresh()
+	local c1 = { name = BOB, key = key(BOB), state = "waiting", caster = W.myKey, at = 1 }
+	D.PaintRow(r, c1, 10)
+	ok(r.portal and r.portal:IsShown(), "waiting row shows the portal")
+	ok(not r.initial:IsShown(), "in the initial's place")
+
+	-- Reusing row for a raid row hides the portal
+	D.PaintRaidRow(r, { name = BEA, key = key(BEA), state = "queued", at = 1 }, 10)
+	ok(not r.portal:IsShown() and r.initial:IsShown(), "a raider who only asked has their initial")
+
+	-- Full mode landing gates: walked=true does not show portal_key
+	W.db.fx = "full"
+	FX.Refresh()
+	local cWalk = { name = BOB, key = "walked_rider", state = "arrived", walked = true, at = 1 }
+	W.Fire("DRIVE_STATE", cWalk, "joined")
+	D.PaintRow(r, cWalk, 11)
+	ok(not (r.arcKey and r.arcKey:IsShown()), "walked arrival does not trigger portal_key flourish")
+
+	-- Stale landing (> 4s old) does not trigger flourish
+	local cStale = { name = BOB, key = "stale_rider", state = "arrived", at = 1 }
+	W.Fire("DRIVE_STATE", cStale, "waiting")
+	w:advance(4.5)
+	D.PaintRow(r, cStale, 16)
+	ok(not (r.arcKey and r.arcKey:IsShown()), "landing older than 4s does not trigger portal_key flourish")
+
+	-- In combat landing does not trigger flourish
+	local origCombat = a.env.InCombatLockdown
+	a.env.InCombatLockdown = function() return true end
+	local cCombat = { name = BOB, key = "combat_rider", state = "arrived", at = 1 }
+	W.Fire("DRIVE_STATE", cCombat, "waiting")
+	D.PaintRow(r, cCombat, 17)
+	ok(not (r.arcKey and r.arcKey:IsShown()), "in-combat landing does not trigger portal_key flourish")
+	a.env.InCombatLockdown = origCombat
+
+	-- Fresh summon landing on Full out of combat shows portal_key, then hides after 2.6s timer
+	local cFresh = { name = BOB, key = "fresh_rider", state = "arrived", at = 1 }
+	W.Fire("DRIVE_STATE", cFresh, "waiting")
+	D.PaintRow(r, cFresh, 18)
+	ok(r.arcKey and r.arcKey:IsShown(), "fresh summon landing shows portal_key")
+	w:advance(2.8)
+	ok(not r.arcKey:IsShown(), "portal_key hides after 2.6s timer")
+	T.clean(w)
+end)
+
+-- guards Wuber/UI/Rider/Confirm.lua:291, Wuber/UI/Rider/Confirm.lua:292, Wuber/UI/Rider/Confirm.lua:774,
+-- Wuber/UI/Rider/Ride.lua:317, Wuber/UI/Rider/Ride.lua:318, Wuber/UI/Rider/Ride.lua:344, Wuber/UI/Rider/Ride.lua:355,
+-- Wuber/UI/Rider/Ride.lua:364, Wuber/UI/Rider/Ride.lua:367, Wuber/UI/Rider/Ride.lua:370, Wuber/UI/Rider/Ride.lua:383,
+-- Wuber/UI/Rider/Ride.lua:392, Wuber/UI/Rider/Ride.lua:403, Wuber/UI/Rider/Ride.lua:414
+test("guards2 b20 fx 4: Confirm shard", function()
+	local w = T.newWorld()
+	local d = T.driver(w, ANITA, { spot = "Undercity" })
+	local c = T.rider(w, TESTCHAR, { spot = "Orgrimmar", screenW = 1920, screenH = 1080 })
+	T.settle(w)
+	T.goOnline(d)
+	w:advance(3)
+	c.W.db.fx, c.W.db.reduceMotion = "full", false
+	c.W.FX.Refresh()
+
+	-- Open Confirm screen: (3.0.0) the driver has the wheel on a disc, as on the riding page; the one thing that turns is the portal
+	T.openConfirm(c, key(ANITA))
+	w:advance(1)
+	local conf = c.W.UI.state.screens.confirm
+	ok(conf and conf.card and conf.card.disc and conf.card.glyph, "the driver's disc and its picture are there")
+	eq(conf.card.glyph:GetObjectType(), "Texture", "the picture is a plain texture, not a flipbook")
+	ok(rawget(conf.card.glyph, "wuberFX") == nil, "and nothing turns it")
+	ok(conf.card.glyph:IsShown(), "it shows")
+	ok(conf.portal, "the page has the portal")
+	T.clean(w)
+end)
