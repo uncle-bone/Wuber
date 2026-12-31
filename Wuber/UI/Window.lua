@@ -11,7 +11,7 @@
 -- (design 2, C) The screen from the top: a 56-high header ZONE (UI.HEAD_H) that draws nothing: an invisible strip
 --   (ui.top) the window is dragged by, UNDER the pages, and at its right end the round buttons (fold, cog, x: 32
 --   high, 8 apart, 16 from the edge), over the pages. The tab bodies start at the top of the screen and are 360 x 544;
---   under them the tab bar (ui.tabbar, UI.TABBAR_H = 56: Ride, Trips, Drive, Eats, a glyph over the word, the chosen one
+--   under them the tab bar (ui.tabbar, UI.TABBAR_H = 56: Ride, Trips, Drive, Clickers, Eats, a glyph over the word, the chosen one
 --   violet; in the wide window they stand in its middle). A page keeps its top row clear of the buttons:
 --     UI.HeadRoom()        the width the buttons take over the primary pane now, from the window's right edge to the
 --                          left edge of the leftmost button (0 while the window is wide: they are over the side pane)
@@ -494,11 +494,9 @@ local TAB_TIPS = W.LWords(function() return {
 	["Ride"] = W.L["Find a Warlock and book a summon."],
 	["Trips"] = W.L["Your rides, your rider level and the milestones you've earned."],
 	["Drive"] = W.L["Sell summons: your driver console, crew, messages and earnings (Warlocks and their crews)."],
+	["Clickers"] = W.L["Warlocks who need people to click their portal. Offer to click for one."],
 	-- (3.0.0) Wuber Eats (UI.Eats.Card adds the tab at login)
-	-- (3.0.2) the Clickers tab stood here until 2.9: players look for it on this spot
-	["Eats"] = W.L["A Mage can bring you food and water."] .. "\n\n"
-		.. W.Lf("Looking for Clickers? They're on the Drive tab now: press \"%s\" to click for a Warlock. Warlocks who need clickers: \"%s\" is under Crew.",
-			W.L["I can click"], W.L["Find clickers"]),
+	["Eats"] = W.L["A Mage can bring you food and water."],
 } end)
 
 -- (design 2, C) The header zone and the tab bar: sizes in one table.
@@ -506,7 +504,7 @@ local HEAD = { h = 56, bar = 56, btn = 32, gap = 8, edge = 16, foldW = 48, hitGa
 UI.HEAD_H = HEAD.h
 UI.TABBAR_H = HEAD.bar
 UI.HEAD_ROW = HEAD.row
-local TAB_GLYPH = { ["Ride"] = "ride", ["Trips"] = "clock", ["Drive"] = "wheel", ["Eats"] = "eats_sign" }
+local TAB_GLYPH = { ["Ride"] = "ride", ["Trips"] = "clock", ["Drive"] = "wheel", ["Clickers"] = "click", ["Eats"] = "eats_sign" }
 local TAB_PICTURE = { ["Eats"] = { 80, 40 } } -- (3.0.0) the painted sign, in its own colours: it says "Wuber Eats" itself, so no word is under it
 local pushed = {}
 
@@ -776,8 +774,10 @@ local function paintTabs()
 	for _, tab in ipairs(ui.tabs) do paintTab(tab.button) end
 end
 
--- every tab is there for everybody, Drive too (3.0.0: for every class, in Simple as well); Eats while Wuber Eats is on
+-- every tab is there for everybody, Drive too (3.0.0: for every class, in Simple as well); Clickers while the board is built;
+-- Eats while Wuber Eats is on
 local function tabShown(name)
+	if name == "Clickers" then return type(W.Clickers) == "table" and call(W.Clickers.Built) == true end
 	return name ~= "Eats" or (type(W.Eats) == "table" and call(W.Eats.IsOn) == true)
 end
 
@@ -835,6 +835,11 @@ local function layoutTabs()
 		tab.button:ClearAllPoints()
 		tab.button:SetPoint("BOTTOMLEFT", ui.tabbar, "BOTTOM", (i - 1) * w - WIN_W / 2, 0)
 		tab.button:SetWidth(w)
+		if tab.button.picture then -- (the painted Eats sign keeps its shape and fits a narrower tab)
+			local pic = TAB_PICTURE[tab.name]
+			local gw = math.min(pic[1], w - 8)
+			tab.button.glyph:SetSize(gw, gw * pic[2] / pic[1])
+		end
 	end
 	paintTabs()
 end

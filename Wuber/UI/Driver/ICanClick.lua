@@ -3,8 +3,8 @@
 --   (UI.Driver.Wizard) of whoever drives for nobody; pressed, the player is on the list and this page opens: that they are on it, with
 --   "Stop", and the drivers who are looking for clickers, the nearest first, each with "Offer to click". What it says is plain data,
 --   every click a named act. Nobody is told anything by itself: no pop-up, no sound, and no group invite is accepted here.
--- API: D.screens.canclick
--- Internals: Offer (the button on the first page), Data, Acts, view (the page as drawn), near, rows, shut, muted
+-- API: D.screens.canclick, Mod.BoardRows
+-- Internals: Offer (the button on the first page), Data, Acts, view (the page as drawn), near, boardRows, rows, shut, muted
 -- Uses: UI.Driver.Screens, UI.Driver.Wizard
 -- Later: Net.Clickers (W.Clickers, at run time), UI.Driver.Draw and UI.Driver.Mini (the question of a driver who wants this player),
 --   UI.Window (UI.Page)
@@ -90,12 +90,14 @@ local function myMap()
 	return ok and tonumber((W.Plain(id))) or nil
 end
 
-local function rows(list)
+local function boardRows()
+	local cl = CL()
+	if not cl then return {} end
 	local map = myMap()
 	local cont, x, y
 	if map then cont, x, y = W.WorldPos(map, 0.5, 0.5) end -- (the middle of my zone: a step to the side changes no order)
 	local found = {}
-	for _, r in ipairs(CL().List()) do -- (newest first)
+	for _, r in ipairs(cl.List()) do -- (newest first)
 		if not ignored(r.name) then
 			r.far, r.at = near(r, map, cont, x, y), #found
 			found[#found + 1] = r
@@ -105,6 +107,14 @@ local function rows(list)
 		if a.far ~= b.far then return a.far < b.far end
 		return a.at < b.at
 	end)
+	return found
+end
+
+-- The Warlocks asking for clickers, nearest first (also read by the Clickers tab).
+Mod.BoardRows = boardRows
+
+local function rows(list)
+	local found = boardRows()
 	for i, r in ipairs(found) do
 		local it = ItemAt(list, i, r.key)
 		it.name, it.title, it.icon = r.name, W.ShowName(r.name, "driver", "as"), "summon"

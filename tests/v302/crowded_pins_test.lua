@@ -1,5 +1,5 @@
 -- (3.0.2) Several drivers on one spot of a map: no driver gets the clicks just because their pin was drawn on top. The card names them all and
--- the click opens the place's list. Also here: the danger mark is off until switched on, and the Eats tab says where Clickers went.
+-- the click opens the place's list. Also here: the danger mark is off until switched on, and the Clickers tab has its own tip instead of the old Eats hint.
 -- Loaded by tests/run.lua with its helper table T.
 local T = ...
 local test, eq, ok = T.test, T.eq, T.ok
@@ -94,13 +94,19 @@ test("v302 danger: nothing is said until the switch is on", function()
 	T.clean(w)
 end)
 
-test("v302 tabs: the Eats tab says where Clickers went", function()
+test("v302 tabs: the Eats tab no longer points to Clickers; the Clickers tab has its own tip", function()
 	local w, r = world()
 	r.W.UI.Toggle(true) w:advance(1)
-	local b
-	for _, f in ipairs(r.widgets) do if f.tabName == "Eats" then b = f end end
-	ok(b, "the tab is there")
-	r:hoverOn(b) w:advance(1)
-	ok(card(r):find("Looking for Clickers?", 1, true) and card(r):find("I can click", 1, true), card(r))
+	local eats, clickers
+	for _, f in ipairs(r.widgets) do
+		if f.tabName == "Eats" then eats = f end
+		if f.tabName == "Clickers" then clickers = f end
+	end
+	ok(eats and clickers, "both tabs are there")
+	r:hoverOn(eats) w:advance(1)
+	ok(card(r):find("A Mage can bring you food and water.", 1, true), card(r))
+	ok(not card(r):find("Looking for Clickers?", 1, true), "the old hint is gone: " .. card(r))
+	r:hoverOn(clickers) w:advance(1)
+	ok(card(r):find("Warlocks who need people to click their portal. Offer to click for one.", 1, true), card(r))
 	T.clean(w)
 end)
