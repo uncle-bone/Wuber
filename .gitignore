@@ -1,0 +1,43 @@
+# generated / local-only
+tests/out/
+tests/transcripts/baseline.txt
+tests/transcripts/baseline.txt.*
+tests/transcripts/after*.txt
+*.zip
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+node_modules/
+.wuber-status.txt
+lab/out/
+_site/
+# added to the Streamer Kit zip from brand/ (tools/build-streamer-kit.py); never a second copy in the repository
+streamer-kit/overlay/wuber-logo.png
+# written by streamer-kit/advanced/obs/set-kit-folder.ps1 on the streamer's own PC
+streamer-kit/advanced/obs/*-READY.json
+# saved by the masks editor on the streamer's own PC
+streamer-kit/overlay/masks-config.js
+# the streamer's own music, and the list of it that START HERE writes
+streamer-kit/music/*
+!streamer-kit/music/PUT YOUR MUSIC HERE.txt
+streamer-kit/overlay/music-list.js
+streamer-kit/overlay/music-skip.js
+# the streamer's own away videos, and the list of them
+streamer-kit/videos/*
+!streamer-kit/videos/PUT YOUR VIDEOS HERE.txt
+streamer-kit/overlay/videos-list.js
+# copies START HERE keeps before it changes a file
+streamer-kit/backups/
+
+# local tooling and upstream import copy: never committed
+.tools/
+.upstream/
+
+# local website backups and upstream release archive: never committed
+/backups/
+/Wuber Files/
+
+# private scrub list: never committed
+.scrub-patterns.private.txt
+scrub-patterns.private.txt

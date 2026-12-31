@@ -1,0 +1,415 @@
+-- Probe rows for window header/tab controls on home and every control on
+-- earnings, earnings_heatmap, earnings_tips, earnings_empty, shift, trips,
+-- wrapped, wrapped_summary, help, help_bug.
+-- Note: Lib.show("shift") returns false ("no shift in the demo log"), so shift
+-- produces no controls in the walk.
+
+-- (anchors) srcMatch names a control's source line by its statement text (tests/lib/srctext.lua), never a line number
+local S = dofile((debug.getinfo(1, "S").source:gsub("^@", ""):gsub("buttons[/\\]probes[/\\][%w_]+%.lua$", "")) .. "lib/srctext.lua")
+local function findControl(Lib, ctx, id, srcMatch)
+	for _, ctl in ipairs(Lib.controls(ctx)) do
+		if ctl.id == id and (not srcMatch or ctl.src:find(srcMatch)) then
+			return ctl
+		end
+	end
+end
+
+local function isShown(f)
+	return f ~= nil and f.IsShown ~= nil and f:IsShown() == true
+end
+
+return {
+	-- (2.6.0) the Trophy shelf's button beside the Milestones heading of Trips (the Wrapped screens draw over the same page: TODO.lua)
+	{
+		id = "[circle] <Button> @Trips.lua",
+		srcName = "Trips.lua trophy shelf", srcMatch = S.src("Wuber/UI/Rider/Trips.lua", 'p.shelf = T.RoundButton(main.body, "trophy"'),
+		on = "trips",
+		does = "The trophy button beside the Milestones heading opens the Trophy shelf.",
+		before = function(ctx)
+			return { open = ctx.W.UI.ShelfShown() }
+		end,
+		check = function(ctx, before)
+			assert(before.open == false, "the shelf should be closed before the click")
+			assert(ctx.W.UI.ShelfShown() == true, "the trophy button did not open the Trophy shelf")
+		end,
+	},
+	-- Window header, tab bar, and phone chrome controls (probed once on home)
+	{
+		id = "[circle] <Button> @Window.lua",
+		srcName = "Window.lua close", srcMatch = S.src("Wuber/UI/Window.lua", 'local close = T.RoundButton(top, "close"'),
+		on = "home",
+		does = "Close button hides the Wuber window.",
+		before = function(ctx)
+			return { shown = isShown(ctx.W.UI.state and ctx.W.UI.state.win) }
+		end,
+		check = function(ctx, before)
+			assert(before.shown == true, "window should be shown before clicking close")
+			assert(not isShown(ctx.W.UI.state and ctx.W.UI.state.win), "close button did not hide Wuber window")
+		end,
+	},
+	{
+		id = "[circle] <Button> @Window.lua",
+		srcName = "Window.lua gear", srcMatch = S.src("Wuber/UI/Window.lua", 'local gear = T.RoundButton(top, "gear"'),
+		on = "home",
+		does = "Gear button opens the Settings panel.",
+		before = function(ctx)
+			return { open = ctx.W.UI.SettingsShown and ctx.W.UI.SettingsShown() == true }
+		end,
+		check = function(ctx, before)
+			assert(not before.open, "Settings should be closed before clicking gear")
+			assert(ctx.W.UI.SettingsShown and ctx.W.UI.SettingsShown() == true, "gear button did not open Settings")
+		end,
+	},
+	{
+		id = "Wide <Button> @Phone.lua",
+		on = "home",
+		does = "Fold button unfolds the window or toggles its fold state.",
+		before = function(ctx)
+			ctx.c.wide = true
+			local win = ctx.W.UI.state and ctx.W.UI.state.win
+			-- Move chat frame away so Fold.Fits() allows unfolding on home
+			local chat = ctx.c.env.DEFAULT_CHAT_FRAME
+			if chat then
+				chat:ClearAllPoints()
+				chat:SetPoint("BOTTOMLEFT", ctx.c.env.UIParent, "BOTTOMLEFT", 0, 0)
+				chat:SetSize(10, 10)
+			end
+			if ctx.W.db and type(ctx.W.db.fold) == "table" then
+				ctx.W.db.fold.narrow = false
+			end
+			if ctx.W.UI.Fold and ctx.W.UI.Fold.Apply then ctx.W.UI.Fold.Apply() end
+			return {
+				width = win and win:GetWidth() or 0,
+				unfolded = ctx.W.UI.Fold and ctx.W.UI.Fold.IsUnfolded and ctx.W.UI.Fold.IsUnfolded() or false,
+			}
+		end,
+		check = function(ctx, before)
+			local win = ctx.W.UI.state and ctx.W.UI.state.win
+			local afterUnfolded = ctx.W.UI.Fold and ctx.W.UI.Fold.IsUnfolded and ctx.W.UI.Fold.IsUnfolded() or false
+			local afterW = win and win:GetWidth() or 0
+			local fits, why = ctx.W.UI.Fold and ctx.W.UI.Fold.Fits and ctx.W.UI.Fold.Fits()
+			local page = ctx.W.UI.Fold and ctx.W.UI.Fold.Page and ctx.W.UI.Fold.Page()
+			assert(afterUnfolded ~= before.unfolded or afterW ~= before.width,
+				string.format("fold button did not change fold state or window width (page=%s, fits=%s, why=%s, before=%s, after=%s)",
+					tostring(page), tostring(fits), tostring(why), tostring(before.unfolded), tostring(afterUnfolded)))
+		end,
+	},
+	{
+		id = "(no label) Phone.lua <Button> @Phone.lua",
+		on = "home",
+		does = "Home indicator bar at the bottom hides the Wuber window.",
+		before = function(ctx)
+			return { shown = isShown(ctx.W.UI.state and ctx.W.UI.state.win) }
+		end,
+		check = function(ctx, before)
+			assert(before.shown == true, "window should be shown before clicking home bar")
+			assert(not isShown(ctx.W.UI.state and ctx.W.UI.state.win), "home bar did not hide Wuber window")
+		end,
+	},
+	{
+		id = "[signal] <Frame> @Phone.lua",
+		on = "home",
+		does = "Signal bars open the Helper copy box (when Helper is missing/stale) or Help at the network status section.",
+		before = function(ctx)
+			local box = ctx.W.UI.HelperCopyBox and ctx.W.UI.HelperCopyBox()
+			return {
+				shown = ctx.W.UI.HelpShown and ctx.W.UI.HelpShown() == true,
+				copy = isShown(box),
+			}
+		end,
+		check = function(ctx, before)
+			local hs = type(ctx.W.HelperStatus) == "function" and ctx.W.HelperStatus() or "mac"
+			if hs == "none" or hs == "stale" then
+				assert(not before.copy, "HelperCopyBox should be closed before clicking signal bars")
+				local box = ctx.W.UI.HelperCopyBox and ctx.W.UI.HelperCopyBox()
+				assert(isShown(box), "signal bars did not open HelperCopyBox")
+			else
+				assert(not before.shown, "Help should be closed before clicking signal bars")
+				assert(ctx.W.UI.HelpShown and ctx.W.UI.HelpShown() == true, "signal bars did not open Help")
+			end
+		end,
+	},
+	{
+		id = "Ride <Button> @Window.lua",
+		on = "home",
+		does = "Ride tab switches the active tab to Ride.",
+		before = function(ctx, _ctl, Lib)
+			local tripsBtn = findControl(Lib, ctx, "Trips <Button> @Window.lua")
+			assert(tripsBtn, "Trips tab button should exist")
+			ctx.c:clickOn(tripsBtn.f)
+			ctx.w:advance(0.5)
+			return { tab = ctx.W.UI.state and ctx.W.UI.state.tab }
+		end,
+		check = function(ctx, before)
+			assert(before.tab == "Trips", "tab should be Trips before clicking Ride")
+			assert(ctx.W.UI.state and ctx.W.UI.state.tab == "Ride", "Ride tab did not switch tab to Ride")
+		end,
+	},
+	{
+		id = "Trips <Button> @Window.lua",
+		on = "home",
+		does = "Trips tab switches the active tab to Trips.",
+		before = function(ctx)
+			return { tab = ctx.W.UI.state and ctx.W.UI.state.tab }
+		end,
+		check = function(ctx, before)
+			assert(before.tab == "Ride", "tab should be Ride before clicking Trips")
+			assert(ctx.W.UI.state and ctx.W.UI.state.tab == "Trips", "Trips tab did not switch tab to Trips")
+		end,
+	},
+	{
+		id = "Drive <Button> @Window.lua",
+		on = "home",
+		does = "Drive tab switches the active tab to Drive.",
+		before = function(ctx)
+			return { tab = ctx.W.UI.state and ctx.W.UI.state.tab }
+		end,
+		check = function(ctx, before)
+			assert(before.tab == "Ride", "tab should be Ride before clicking Drive")
+			assert(ctx.W.UI.state and ctx.W.UI.state.tab == "Drive", "Drive tab did not switch tab to Drive")
+		end,
+	},
+	{
+		id = "Eats <Button> @Window.lua",
+		on = "home",
+		does = "Eats tab (3.0.0) switches the active tab to Wuber Eats.",
+		before = function(ctx)
+			return { tab = ctx.W.UI.state and ctx.W.UI.state.tab }
+		end,
+		check = function(ctx, before)
+			assert(before.tab == "Ride", "tab should be Ride before clicking Eats")
+			assert(ctx.W.UI.state and ctx.W.UI.state.tab == "Eats", "Eats tab did not switch tab to Eats")
+		end,
+	},
+	{
+		id = "[circle] <Button> @Minimap.lua",
+		on = "home",
+		does = "Minimap button toggles the Wuber window closed when open.",
+		before = function(ctx)
+			return { shown = isShown(ctx.W.UI.state and ctx.W.UI.state.win) }
+		end,
+		check = function(ctx, before)
+			assert(before.shown == true, "window should be shown before clicking minimap button")
+			assert(not isShown(ctx.W.UI.state and ctx.W.UI.state.win), "minimap button did not hide Wuber window")
+		end,
+	},
+
+	-- Earnings screens (earnings, earnings_heatmap, earnings_tips, earnings_empty)
+	{
+		id = "[back] <Button> @Window.lua",
+		on = "earnings",
+		does = "Back button leaves Earnings and returns to the driver console.",
+		before = function(ctx)
+			local ds = ctx.W.UI.drive and ctx.W.UI.drive.screens
+			return { earningsShown = isShown(ds and ds.earnings and ds.earnings.frame) }
+		end,
+		check = function(ctx, before)
+			local ds = ctx.W.UI.drive and ctx.W.UI.drive.screens
+			assert(before.earningsShown == true, "earnings screen should be shown before clicking back")
+			assert(not isShown(ds and ds.earnings and ds.earnings.frame), "earnings screen still shown after back")
+		end,
+	},
+	{
+		id = "Today <Button> @Earnings.lua",
+		on = "earnings",
+		does = "Today button switches the earnings range back to today.",
+		before = function(ctx, _ctl, Lib)
+			local w7 = findControl(Lib, ctx, "7 days <Button> @Earnings.lua")
+			assert(w7, "7 days button should exist")
+			ctx.c:clickOn(w7.f)
+			ctx.w:advance(0.3)
+			local es = ctx.W.UI.drive and ctx.W.UI.drive.screens and ctx.W.UI.drive.screens.earnings
+			return { range = es and es.range }
+		end,
+		check = function(ctx, before)
+			local es = ctx.W.UI.drive and ctx.W.UI.drive.screens and ctx.W.UI.drive.screens.earnings
+			assert(before.range == "week", "range should be week before clicking Today")
+			assert(es and es.range == "today", "Today button did not set range to today")
+		end,
+	},
+	{
+		id = "7 days <Button> @Earnings.lua",
+		on = "earnings",
+		does = "7 days button switches the earnings range to week.",
+		before = function(ctx, _ctl, Lib)
+			local es = ctx.W.UI.drive and ctx.W.UI.drive.screens and ctx.W.UI.drive.screens.earnings
+			if es and es.range == "week" then
+				local td = findControl(Lib, ctx, "Today <Button> @Earnings.lua")
+				assert(td, "Today button should exist")
+				ctx.c:clickOn(td.f)
+				ctx.w:advance(0.3)
+			end
+			return { range = es and es.range }
+		end,
+		check = function(ctx, before)
+			local es = ctx.W.UI.drive and ctx.W.UI.drive.screens and ctx.W.UI.drive.screens.earnings
+			assert(before.range ~= "week", "range should not be week before clicking 7 days")
+			assert(es and es.range == "week", "7 days button did not set range to week")
+		end,
+	},
+	{
+		id = "30 days <Button> @Earnings.lua",
+		on = "earnings",
+		does = "30 days button switches the earnings range to month.",
+		before = function(ctx, _ctl, Lib)
+			local es = ctx.W.UI.drive and ctx.W.UI.drive.screens and ctx.W.UI.drive.screens.earnings
+			if es and es.range == "month" then
+				local td = findControl(Lib, ctx, "Today <Button> @Earnings.lua")
+				assert(td, "Today button should exist")
+				ctx.c:clickOn(td.f)
+				ctx.w:advance(0.3)
+			end
+			return { range = es and es.range }
+		end,
+		check = function(ctx, before)
+			local es = ctx.W.UI.drive and ctx.W.UI.drive.screens and ctx.W.UI.drive.screens.earnings
+			assert(before.range ~= "month", "range should not be month before clicking 30 days")
+			assert(es and es.range == "month", "30 days button did not set range to month")
+		end,
+	},
+	{
+		id = "All time <Button> @Earnings.lua",
+		on = "earnings",
+		does = "All time button switches the earnings range to all.",
+		before = function(ctx, _ctl, Lib)
+			local es = ctx.W.UI.drive and ctx.W.UI.drive.screens and ctx.W.UI.drive.screens.earnings
+			if es and es.range == "all" then
+				local td = findControl(Lib, ctx, "Today <Button> @Earnings.lua")
+				assert(td, "Today button should exist")
+				ctx.c:clickOn(td.f)
+				ctx.w:advance(0.3)
+			end
+			return { range = es and es.range }
+		end,
+		check = function(ctx, before)
+			local es = ctx.W.UI.drive and ctx.W.UI.drive.screens and ctx.W.UI.drive.screens.earnings
+			assert(before.range ~= "all", "range should not be all before clicking All time")
+			assert(es and es.range == "all", "All time button did not set range to all")
+		end,
+	},
+	{
+		id = "[rounded] <Button> @Earnings.lua",
+		on = "earnings_heatmap",
+		does = "A tap on a square of the map picks that hour: its frame stands on it and its numbers under the map.",
+		before = function(ctx, ctl)
+			local D, b = ctx.W.Driver, ctl.f
+			-- (nothing is logged in this walk: one ride in that very hour)
+			D.HeatGrid = function()
+				local g = {}
+				for w = 0, 6 do g[w] = {} end
+				g[b.wday][b.hour] = { rides = 1, copper = 5000, open = 60, asks = 0 }
+				return g
+			end
+			local es = ctx.W.UI.drive.screens.earnings
+			es.update()
+			return { picked = es.heat.picked }
+		end,
+		check = function(ctx, before, ctl)
+			local es = ctx.W.UI.drive.screens.earnings
+			assert(before.picked == nil, "no square is picked before the tap")
+			assert(es.heat.picked == ctl.f, "the tap did not pick the square")
+			assert(tostring(es.heat.info:GetText()):find("1 ride", 1, true), "its numbers: " .. tostring(es.heat.info:GetText()))
+		end,
+	},
+	{
+		id = "Reset stats <Button> @Earnings.lua",
+		on = "earnings_heatmap",
+		does = "Reset stats asks once more: its words change, and nothing is reset yet.",
+		before = function(ctx, ctl)
+			return { words = ctl.f.label:GetText(), goal = ctx.W.Driver.GoalCopper() }
+		end,
+		check = function(ctx, before, ctl)
+			assert(before.words == "Reset stats", "words before the click: " .. tostring(before.words))
+			assert(ctl.f.label:GetText() == "Click again to reset", "words after it: " .. tostring(ctl.f.label:GetText()))
+		end,
+	},
+	{
+		id = "[circle] <Slider> @Earnings.lua",
+		on = "earnings_heatmap",
+		does = "Target per hour slider activates mouse wheel adjustment and updates target.",
+		before = function(ctx, ctl)
+			local opts = ctx.W.Mod("UI.Driver.Screens").opts
+			return { wheelOn = ctl.f.wheelOn, target = opts().target }
+		end,
+		check = function(ctx, before, ctl)
+			assert(ctl.f.wheelOn == true and ctl.f.wheelOn ~= before.wheelOn,
+				"clicking earnings target slider did not enable wheelOn")
+			ctx.c:wheelOn(ctl.f, 1)
+			ctx.w:advance(0.5)
+			local opts = ctx.W.Mod("UI.Driver.Screens").opts
+			assert(opts().target ~= before.target, "scrolling earnings target slider did not update target")
+		end,
+	},
+	{
+		id = "Set goal <Button> @Earnings.lua",
+		on = "earnings_heatmap",
+		does = "Set goal button cycles tonight's per-character gold goal on Earnings.",
+		before = function(ctx)
+			return { goal = ctx.W.Driver.GoalCopper() }
+		end,
+		check = function(ctx, before)
+			assert(ctx.W.Driver.GoalCopper() ~= before.goal, "clicking Set goal on earnings_heatmap did not update goal")
+		end,
+	},
+	{
+		id = "Set goal <Button> @Earnings.lua",
+		on = "earnings_tips",
+		does = "Set goal button cycles tonight's per-character gold goal on Earnings.",
+		before = function(ctx)
+			return { goal = ctx.W.Driver.GoalCopper() }
+		end,
+		check = function(ctx, before)
+			assert(ctx.W.Driver.GoalCopper() ~= before.goal, "clicking Set goal on earnings_tips did not update goal")
+		end,
+	},
+	{
+		id = "Set goal <Button> @Earnings.lua",
+		on = "simple_earnings",
+		does = "Set goal button cycles tonight's per-character gold goal on Simple Earnings.",
+		before = function(ctx)
+			return { goal = ctx.W.Driver.GoalCopper() }
+		end,
+		check = function(ctx, before)
+			assert(ctx.W.Driver.GoalCopper() ~= before.goal, "clicking Set goal on simple_earnings did not update goal")
+		end,
+	},
+
+	-- Help and Help Bug screens (help, help_bug)
+	{
+		id = "[circle] <Button> @Panel.lua",
+		srcName = "Panel.lua Help back", srcMatch = S.src("Wuber/UI/Settings/Panel.lua", 'local back = T.RoundButton(p, "back", 32, "card")', "local function newPage("),
+		on = "help",
+		does = "Help back button closes the Help panel.",
+		before = function(ctx)
+			return { shown = ctx.W.UI.HelpShown and ctx.W.UI.HelpShown() == true }
+		end,
+		check = function(ctx, before)
+			assert(before.shown == true, "Help should be shown before clicking back")
+			assert(not (ctx.W.UI.HelpShown and ctx.W.UI.HelpShown()), "Help back button did not close Help")
+		end,
+	},
+	{
+		id = "Bug report <Button> @Find.lua",
+		on = "settings",
+		does = "Bug report opens the WuberBug report window.",
+		before = function(ctx)
+			return { shown = isShown(ctx.c.env.WuberBug) }
+		end,
+		check = function(ctx, before)
+			assert(not before.shown, "WuberBug should be hidden before clicking Bug report")
+			assert(isShown(ctx.c.env.WuberBug), "Bug report did not open WuberBug")
+		end,
+	},
+	{
+		id = "Send feedback <Button> @Panel.lua",
+		on = "help_bug",
+		does = "Send feedback opens the WuberFeedback sheet.",
+		before = function(ctx)
+			return { shown = isShown(ctx.c.env.WuberFeedback) }
+		end,
+		check = function(ctx, before)
+			assert(not before.shown, "WuberFeedback should be hidden before clicking Send feedback")
+			assert(isShown(ctx.c.env.WuberFeedback), "Send feedback did not open WuberFeedback")
+		end,
+	},
+}
