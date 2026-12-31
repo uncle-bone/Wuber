@@ -16,6 +16,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: No safety test may go without the label
+        if: github.event_name == 'pull_request'
+        env:
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          if git show HEAD^1:tools/safety-list-check.py > "$RUNNER_TEMP/base-safety-list-check.py"; then
+            python3 "$RUNNER_TEMP/base-safety-list-check.py" --base HEAD^1
+          else
+            python3 tools/safety-list-check.py --base HEAD^1
+          fi
       - name: Install tools
         run: |
           sudo apt-get update
